@@ -1,0 +1,54 @@
+{
+  "raw_review_lines_read": 23911390,
+  "sampled_interactions": 1204015,
+  "rows_dropped_missing_id_or_rating": 0,
+  "duplicate_user_item_rows_removed": 16082,
+  "before_kcore": {
+    "rows": 1187933,
+    "users": 566535,
+    "items": 278991
+  },
+  "after_kcore": {
+    "rows": 70180,
+    "users": 9130,
+    "items": 6388
+  },
+  "empty_fields_among_candidate_items": {
+    "title": 1,
+    "main_category": 64,
+    "store": 380,
+    "features": 530,
+    "description": 2800,
+    "categories": 0
+  },
+  "items_dropped_no_metadata_or_empty_text": 0,
+  "empty_fields_final_items": {
+    "title": 1,
+    "main_category": 64,
+    "store": 380,
+    "text": 0
+  },
+  "final": {
+    "users": 5000,
+    "items": 6334,
+    "interactions": 38223,
+    "rating_mean": 4.2418,
+    "share_rating_ge_4": 0.7871,
+    "interactions_per_user_mean": 7.64,
+    "interactions_per_item_mean": 6.03,
+    "sparsity": 0.998793,
+    "rating_counts": {
+      "1": 2883,
+      "2": 1995,
+      "3": 3260,
+      "4": 4944,
+      "5": 25141
+    }
+  },
+  "settings": {
+    "user_sample_percent": 5,
+    "min_interactions_kcore": 5,
+    "max_users": 5000,
+    "seed": 42
+  }
+}

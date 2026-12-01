@@ -225,3 +225,4 @@ __marimo__/
 # raw Amazon data (too large for GitHub)
 *.jsonl
 *.jsonl.gz
+prepare_log.txt
