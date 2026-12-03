@@ -66,7 +66,7 @@ already shown (used for the report screenshot).
 ### Report
 
 Upload `report/main.tex` together with the `figures/` folder to Overleaf (or compile locally with
-`pdflatex main.tex` inside `report/`). Fill in the author names before submitting.
+`pdflatex main.tex` inside `report/`).
 
 ### Raw data (only needed for step 1)
 
