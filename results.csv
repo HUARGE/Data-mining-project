@@ -1,3 +1,4 @@
-,Precision@5,Recall@5,MAP@5,users_evaluated
-Content-based (TF-IDF + cosine),0.0065,0.026,0.0146,4021.0
-Random baseline,0.0001,0.0004,0.0003,4021.0
+,Precision@5,Recall@5,MAP@5,Coverage,users_evaluated
+Content-based (TF-IDF + cosine),0.0065,0.026,0.0146,0.6451,4021.0
+Popularity baseline,0.0034,0.0126,0.0064,0.0011,4021.0
+Random baseline,0.0001,0.0004,0.0003,0.9567,4021.0

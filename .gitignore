@@ -226,3 +226,12 @@ __marimo__/
 *.jsonl
 *.jsonl.gz
 prepare_log.txt
+
+# Local copies / tool config / generated report files
+/Data-mining-project/
+.claude/
+report/overleaf_upload.zip
+report/*.aux
+report/*.log
+report/*.out
+report/*.synctex.gz

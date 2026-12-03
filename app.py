@@ -83,7 +83,8 @@ with st.sidebar:
         st.subheader("Evaluation (test set)")
         # Transposed (metrics as rows) so it fits in the narrow sidebar
         table = results.drop(columns="users_evaluated", errors="ignore").T
-        table.columns = ["TF-IDF" if c.startswith("Content") else "Random" for c in table.columns]
+        short = {"Content-based": "TF-IDF", "Popularity": "Pop.", "Random": "Rand."}
+        table.columns = [short.get(c.split(" ")[0], c) for c in table.columns]
         st.dataframe(table.style.format("{:.4f}"), use_container_width=True)
 
 # ----------------------------------- main ------------------------------------
@@ -95,8 +96,11 @@ tab_user, tab_item = st.tabs(["Recommend for a user", "Similar products (item-to
 with tab_user:
     st.write("Enter a **user ID** to get 5 new products similar to the ones the user rated highly.")
 
+    # Optional link parameter, e.g. http://localhost:8501/?user=<ID>, fills the box
+    # and shows the recommendations immediately (handy for sharing / screenshots).
+    url_user = st.query_params.get("user", "")
     if "user_id" not in st.session_state:
-        st.session_state.user_id = ""
+        st.session_state.user_id = url_user
 
     def pick_random_user():
         # Runs as a button callback, i.e. BEFORE the text box is drawn,
@@ -107,7 +111,8 @@ with tab_user:
     col_in.text_input("User ID", key="user_id", placeholder="e.g. " + valid_users[0])
     col_ex.button("Random example", use_container_width=True, on_click=pick_random_user)
 
-    if st.button("Get recommendations", type="primary"):
+    clicked = st.button("Get recommendations", type="primary")
+    if clicked or (url_user and st.session_state.user_id == url_user):
         user_id = st.session_state.user_id.strip()
         if not user_id:
             st.warning("Please enter a user ID.")

@@ -1,0 +1,480 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{url}
+\graphicspath{{figures/}{../figures/}}
+
+\begin{document}
+
+\title{A Content-Based Product Recommender for Amazon Beauty and Personal Care Using TF-IDF User Profiles and Cosine Similarity}
+
+% TODO: replace the placeholders below with the real group members.
+\author{
+\IEEEauthorblockN{Author Name 1}
+\IEEEauthorblockA{\textit{Department of Computer Engineering} \\
+\textit{University Name}\\
+City, Country \\
+student1@university.edu}
+\and
+\IEEEauthorblockN{Author Name 2}
+\IEEEauthorblockA{\textit{Department of Computer Engineering} \\
+\textit{University Name}\\
+City, Country \\
+student2@university.edu}
+\and
+\IEEEauthorblockN{Author Name 3}
+\IEEEauthorblockA{\textit{Department of Computer Engineering} \\
+\textit{University Name}\\
+City, Country \\
+student3@university.edu}
+}
+
+\maketitle
+
+% =====================================================================
+\begin{abstract}
+This paper presents the design, implementation and evaluation of a content-based filtering recommender system for the \emph{Beauty and Personal Care} category of the Amazon Reviews 2023 dataset. Product titles, feature bullet points, descriptions, category paths and brand names are cleaned and converted into TF-IDF vectors with unigrams and bigrams. For every user, a profile vector is computed as the rating-weighted mean of the vectors of the products the user rated with four or five stars, and the five unseen products with the highest cosine similarity to this profile are recommended. The data are split per user in chronological order into 80\% training and 20\% test interactions, and the vocabulary is learned from training items only. On 4,021 test users the system reaches a Precision@5 of 0.0065, a Recall@5 of 0.0260 and a MAP@5 of 0.0146. This is about 2.3 times the MAP@5 of a most-popular baseline and about 50 times that of a random baseline; a paired bootstrap test confirms that both gains are statistically significant. The content-based model also covers 64.5\% of the catalogue in its recommendation lists, compared with 0.1\% for the popularity baseline. An ablation study shows that the full product text and sub-linear term frequency matter most, while bigrams and rating weights have a negligible effect. The model is served through a Streamlit graphical user interface that uses exactly the same code as the evaluation.
+\end{abstract}
+
+\begin{IEEEkeywords}
+recommender systems, content-based filtering, TF-IDF, cosine similarity, top-N recommendation, Amazon reviews, Streamlit
+\end{IEEEkeywords}
+
+% =====================================================================
+\section{Introduction}
+
+Online shops offer far more products than a customer can browse. Recommender systems reduce this information overload by ranking the catalogue for each user and showing only a short list of products that the user is likely to find interesting~\cite{aggarwal2016}. Two families of methods dominate the field. \emph{Collaborative filtering} exploits the behaviour of many users: two users who bought the same items in the past are assumed to share tastes in the future. \emph{Content-based filtering}, the subject of this work, instead describes every item by its own attributes and recommends items whose content is similar to the items the user liked before~\cite{pazzani2007,lops2011}.
+
+Content-based filtering has several practical advantages. It needs no data from other users, so a new item can be recommended as soon as its description is available (no item cold-start problem). Its recommendations are easy to explain, because the similarity can be traced back to shared words such as a brand or a product type. Finally, it scales well, since the item representations are computed once and a recommendation requires only one sparse matrix--vector product. Its main weaknesses are over-specialisation, i.e., a tendency to recommend more of the same, and its dependence on the quality of the item descriptions~\cite{lops2011}.
+
+Product descriptions in e-commerce are rich in text, which makes the vector space model of information retrieval a natural representation. In this model every document is a vector of term weights, most commonly TF-IDF weights~\cite{salton1988}, and the similarity between two documents is the cosine of the angle between their vectors~\cite{manning2008}. The same idea was used in early content-based systems for web pages and books~\cite{pazzani2007,mooney2000}.
+
+The goal of this project is to build a complete content-based recommender for a real e-commerce dataset and to evaluate it in a way that reflects actual use: the system receives a user ID and must return five \emph{new} products. The contributions of the work are:
+\begin{itemize}
+\item a reproducible preprocessing pipeline that turns the raw Amazon Reviews 2023 \emph{Beauty and Personal Care} files~\cite{hou2024} into a clean dataset of 5,000 users, 6,334 products and 38,223 ratings;
+\item a TF-IDF and cosine-similarity recommender with rating-weighted user profiles, trained on a chronological per-user split without information leakage from the test period;
+\item an evaluation with Precision@5, Recall@5 and MAP@5 against random and most-popular baselines, including a paired bootstrap significance test, a catalogue coverage analysis and an ablation study;
+\item a Streamlit graphical user interface that generates user-based and item-to-item recommendations with the same code that is evaluated in this paper.
+\end{itemize}
+
+The rest of the paper is organised as follows. Section~\ref{sec:dataset} describes the dataset and its preprocessing. Section~\ref{sec:method} explains the methodology, Section~\ref{sec:design} the system design and the user interface. Section~\ref{sec:results} reports the experimental results, Section~\ref{sec:discussion} discusses them, and Section~\ref{sec:conclusion} concludes the paper.
+
+% =====================================================================
+\section{Dataset Description}
+\label{sec:dataset}
+
+\subsection{Source and Structure}
+
+We use the \emph{Beauty and Personal Care} category of the Amazon Reviews 2023 collection published by the McAuley Lab at UC San Diego~\cite{hou2024}. The category consists of two JSON Lines files:
+\begin{itemize}
+\item the \textbf{review file} (about 2.75\,GB, 23,911,390 records). Each record contains a \texttt{user\_id}, the product's \texttt{parent\_asin}, an explicit star \texttt{rating} from 1 to 5, a \texttt{timestamp} and the review text;
+\item the \textbf{metadata file}, with one record per product. The fields used in this work are \texttt{title}, \texttt{main\_category}, \texttt{store} (brand or seller), \texttt{features} (a list of bullet points), \texttt{description} (a list of paragraphs) and \texttt{categories} (the category path in the Amazon taxonomy).
+\end{itemize}
+Products that differ only in colour or size share the same \texttt{parent\_asin}, so we treat the parent ASIN as the item identifier. Since the dataset contains explicit user--item ratings, the system is built as a \emph{user-based} recommender, as required when interaction data are available. An item-to-item mode is provided in addition.
+
+\subsection{Subset Construction}
+
+The full category contains about 24 million ratings, far more than needed for a course project and more than can be processed comfortably in memory. We therefore built a smaller subset in four steps (Table~\ref{tab:funnel}):
+\begin{enumerate}
+\item \emph{User sampling.} A user is kept if the CRC32 hash of the user ID modulo 100 is smaller than 5. This keeps about 5\% of the users together with \emph{all} of their ratings, and it is deterministic, so the same subset is obtained on every run.
+\item \emph{Cleaning.} Records without a user ID, item ID or rating are removed (there were none). When a user rated the same product more than once, only the latest rating is kept; this removed 16,082 duplicate user--item pairs.
+\item \emph{5-core filtering.} Users and items with fewer than five ratings are removed repeatedly until every remaining user and item has at least five ratings~\cite{he2016}. This left 9,130 users and 6,388 items.
+\item \emph{User cap and metadata join.} To keep training and evaluation fast, 5,000 users were drawn at random (seed 42) from the 5-core users, and their ratings were joined with the product metadata.
+\end{enumerate}
+Note that the final random user cap is applied after the 5-core filter. Every user therefore still has at least five ratings, but some items lose ratings of the removed users: 3,424 of the 6,334 final items (54.1\%) have fewer than five ratings, and the smallest item has one. This does not affect the content-based model, which represents items by their text and not by their ratings, but it explains why items have only 6.0 ratings on average.
+
+\begin{table}[t]
+\caption{Size of the Data After Each Preprocessing Step}
+\label{tab:funnel}
+\centering
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Step} & \textbf{Ratings} & \textbf{Users} & \textbf{Items} \\
+\midrule
+Raw review file & 23,911,390 & -- & -- \\
+5\% user sample & 1,204,015 & -- & -- \\
+Duplicates removed & 1,187,933 & 566,535 & 278,991 \\
+5-core filter & 70,180 & 9,130 & 6,388 \\
+User cap + metadata & 38,223 & 5,000 & 6,334 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Final Dataset}
+
+Table~\ref{tab:dataset} summarises the final dataset. With 38,223 ratings in a $5{,}000 \times 6{,}334$ user--item matrix, only 0.12\% of the cells are filled (sparsity 99.88\%). The ratings span the years 2002 to 2023. Their distribution (Fig.~\ref{fig:ratings}) is strongly skewed towards positive values: 65.8\% of all ratings are five stars and 78.7\% are four or five stars, a well-known property of Amazon reviews. The products come mainly from the main categories \emph{All Beauty} (5,199 items), \emph{Premium Beauty} (418) and \emph{Health \& Personal Care} (395). Table~\ref{tab:samples} shows four example products.
+
+\begin{table}[t]
+\caption{Summary of the Final Dataset}
+\label{tab:dataset}
+\centering
+\begin{tabular}{lr}
+\toprule
+\textbf{Property} & \textbf{Value} \\
+\midrule
+Users & 5,000 \\
+Items (products) & 6,334 \\
+Ratings (interactions) & 38,223 \\
+Sparsity & 99.88\% \\
+Ratings per user (mean / median / max) & 7.64 / 6 / 96 \\
+Ratings per item (mean) & 6.03 \\
+Mean rating & 4.24 \\
+Share of ratings $\geq 4$ & 78.7\% \\
+Time span & 2002--2023 \\
+Mean length of item text & 209 words \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{rating_distribution.png}
+\caption{Distribution of the star ratings in the final dataset. The data are dominated by five-star ratings.}
+\label{fig:ratings}
+\end{figure}
+
+\begin{table}[t]
+\caption{Sample Product Records}
+\label{tab:samples}
+\centering
+\footnotesize
+\begin{tabular}{p{0.47\columnwidth}p{0.16\columnwidth}p{0.20\columnwidth}}
+\toprule
+\textbf{Title (shortened)} & \textbf{Main cat.} & \textbf{Store} \\
+\midrule
+Orly Nail Lacquer, Purple Crush, 0.6 fl oz & All Beauty & Orly \\
+Maybelline Superstay 14 hour Lipstick, Eternal Rose & All Beauty & Maybelline New York \\
+Conair Compact Multi-Size Hot Rollers, Coral & All Beauty & Conair \\
+NYX Eyeshadow Base Primer, Skin Tone & All Beauty & NYX Professional Makeup \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Missing Values}
+
+All 6,334 items of the final dataset were found in the metadata file, so no item had to be dropped for missing content. Individual fields, however, are often empty (Table~\ref{tab:missing}). The description is missing for 2,800 items (44.2\%) and the feature list for 530 items. Rather than imputing these fields, we concatenate all text fields into one document per item; an item then still has a usable text as long as any field is present, which is true for every item. The 64 items without a main category and 380 without a store name are displayed with a dash in the user interface.
+
+\begin{table}[t]
+\caption{Empty Metadata Fields Among the 6,334 Final Items}
+\label{tab:missing}
+\centering
+\begin{tabular}{lrr}
+\toprule
+\textbf{Field} & \textbf{Empty items} & \textbf{Share} \\
+\midrule
+title & 1 & 0.02\% \\
+main\_category & 64 & 1.0\% \\
+store & 380 & 6.0\% \\
+features & 530 & 8.4\% \\
+description & 2,800 & 44.2\% \\
+categories & 0 & 0.0\% \\
+combined text & 0 & 0.0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =====================================================================
+\section{Methodology}
+\label{sec:method}
+
+The recommendation pipeline is shown in Fig.~\ref{fig:pipeline}. This section describes each step; the parameter values are collected in Table~\ref{tab:params}.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{pipeline.png}
+\caption{Content-based recommendation pipeline. Blue: data preparation, orange: model, green: output and evaluation.}
+\label{fig:pipeline}
+\end{figure*}
+
+\subsection{Text Preprocessing}
+
+For every item, the fields \texttt{title}, \texttt{features}, \texttt{description}, \texttt{categories} and \texttt{store} are joined into a single document. The category path adds structured information such as ``Makeup Eyes Eyeshadow'' and the store adds the brand, so the document combines textual and categorical features. The document is then cleaned as follows:
+\begin{enumerate}
+\item conversion to lower case;
+\item removal of HTML tags, which occur in some descriptions;
+\item replacement of every character that is not a letter or a digit by a space, which removes punctuation and special symbols;
+\item collapsing of repeated white space.
+\end{enumerate}
+The cleaned text is split into tokens by the scikit-learn vectoriser~\cite{pedregosa2011}, which also removes English stop words. We did not apply stemming or lemmatisation: product texts are short, keyword-like and full of brand names and product terms (e.g., ``gel'', ``serum'', ``lashes'') that are already in a base form, and the bigrams used below would be distorted by aggressive stemming.
+
+\subsection{Train/Test Split}
+
+The interactions are split \emph{per user in chronological order}. For a user with $n$ ratings, the $\max(1, \mathrm{round}(0.2n))$ most recent ratings form the test set and the remaining, older ratings form the training set. This corresponds to an 80\%/20\% split (30,852 training and 7,371 test ratings) and simulates the real task of predicting what a user will like \emph{next} from what the user liked \emph{before}. A random split would allow the model to learn from ratings that were given after the test ratings, which overestimates performance~\cite{meng2020}. The training set is used to build the model; the test set is used only for the final evaluation.
+
+\subsection{Feature Vectorisation with TF-IDF}
+
+Each item document $d$ is represented by a vector of TF-IDF weights. For a term $t$ we use the sub-linear term frequency and the smoothed inverse document frequency of scikit-learn:
+\begin{equation}
+w_{t,d} = \bigl(1 + \log \mathrm{tf}_{t,d}\bigr) \cdot \left(1 + \log \frac{1 + N}{1 + \mathrm{df}_t}\right),
+\label{eq:tfidf}
+\end{equation}
+where $\mathrm{tf}_{t,d}$ is the number of occurrences of $t$ in $d$, $N$ is the number of documents and $\mathrm{df}_t$ is the number of documents that contain $t$~\cite{salton1988,manning2008}. The sub-linear term frequency prevents a word that is repeated many times in a long description from dominating the vector. The IDF factor gives a low weight to words that appear in almost every product, such as ``beauty'', and a high weight to distinctive words such as a brand or a specific product type.
+
+Terms are unigrams and bigrams. Terms that occur in fewer than two documents or in more than half of the documents are ignored, and the vocabulary is limited to the 50,000 most frequent terms. Each vector is finally normalised to unit length.
+
+To avoid information leakage, the vocabulary and the IDF values are learned (\emph{fitted}) only on the 6,220 items that occur in the training set. All 6,334 items, including 114 items that appear only in the test period, are then transformed with this fitted vectoriser, so they can still be recommended. The result is a sparse $6{,}334 \times 50{,}000$ matrix with on average 139 non-zero entries per item.
+
+\begin{table}[t]
+\caption{Model Parameters}
+\label{tab:params}
+\centering
+\begin{tabular}{ll}
+\toprule
+\textbf{Parameter} & \textbf{Value} \\
+\midrule
+Item text & title + features + description \\
+ & + categories + store \\
+n-gram range & (1, 2) \\
+Stop words & English (scikit-learn) \\
+min\_df / max\_df & 2 documents / 50\% \\
+Vocabulary size & 50,000 terms \\
+Term frequency & sub-linear, $1 + \log \mathrm{tf}$ \\
+Vector normalisation & L2 \\
+Positive rating (``liked'') & rating $\geq 4$ \\
+Profile weighting & star rating \\
+Similarity & cosine \\
+Recommendations per user & $k = 5$ \\
+Train/test split & per user, chronological 80/20 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{User Profile}
+
+A rating of four or five stars is regarded as a positive interaction. Let $L_u$ be the set of items that user $u$ rated positively in the training set, $r_{ui}$ the rating and $\mathbf{x}_i$ the TF-IDF vector of item $i$. The profile of user $u$ is the rating-weighted mean of the vectors of the liked items:
+\begin{equation}
+\mathbf{p}_u = \frac{\sum_{i \in L_u} r_{ui}\, \mathbf{x}_i}{\sum_{i \in L_u} r_{ui}}.
+\label{eq:profile}
+\end{equation}
+The profile lives in the same vector space as the items. A user who liked several nail-polish products, for example, obtains a profile with high weights for terms such as ``nail'', ``polish'' and ``gel''. Items rated with one to three stars are not used in the profile. Of the 5,000 users, 58 have no positive rating in the training period; no profile can be built for them, and the interface shows an explanatory message instead of recommendations.
+
+\subsection{Similarity Computation}
+
+The relevance of an item $i$ for user $u$ is the cosine similarity between the profile and the item vector:
+\begin{equation}
+\mathrm{sim}(u, i) = \cos(\mathbf{p}_u, \mathbf{x}_i) = \frac{\mathbf{p}_u \cdot \mathbf{x}_i}{\lVert \mathbf{p}_u \rVert \, \lVert \mathbf{x}_i \rVert}.
+\label{eq:cosine}
+\end{equation}
+Because all TF-IDF weights are non-negative, the similarity lies between 0 (no common terms) and 1 (identical direction). Since the item vectors already have unit length, it is enough to normalise the profile once; the similarities to \emph{all} items are then obtained with a single sparse matrix--vector product $\mathbf{X}\,\mathbf{p}_u / \lVert \mathbf{p}_u \rVert$, which is computationally cheap. For the item-to-item mode, the profile is simply replaced by the vector of the selected item.
+
+\subsection{Recommendation Generation}
+
+Given a user ID, the system performs the following steps:
+\begin{enumerate}
+\item check that the user exists and has at least one positively rated training item, otherwise report an error;
+\item build the profile $\mathbf{p}_u$ with \eqref{eq:profile};
+\item compute $\mathrm{sim}(u, i)$ for all items with \eqref{eq:cosine};
+\item exclude every item that the user has already rated in the training set (positively or not) by setting its score to $-\infty$;
+\item sort the remaining items by similarity in descending order and return the top $k = 5$ items with their title, main category, store and similarity score.
+\end{enumerate}
+In the item-to-item mode, only the selected item itself is excluded.
+
+\subsection{Baselines}
+
+To judge the absolute numbers, we compare the model with two non-personalised baselines that use the same candidate set (all items not yet rated by the user):
+\begin{itemize}
+\item \textbf{Random:} five randomly chosen items (seed 42).
+\item \textbf{Popularity:} the five items with the most ratings in the training set. Despite its simplicity, this baseline is known to be hard to beat in top-$N$ recommendation~\cite{cremonesi2010,ji2020}.
+\end{itemize}
+
+\subsection{Evaluation Metrics}
+
+A test item is \emph{relevant} for user $u$ if the user rated it with four or five stars; $R_u$ denotes this set. Let $\mathrm{rel}_u(j) \in \{0, 1\}$ indicate whether the item at rank $j$ of the top-5 list is relevant. Following~\cite{herlocker2004}, we compute for every user
+\begin{align}
+\mathrm{P@}k(u) &= \frac{1}{k}\sum_{j=1}^{k}\mathrm{rel}_u(j), \\
+\mathrm{R@}k(u) &= \frac{1}{|R_u|}\sum_{j=1}^{k}\mathrm{rel}_u(j), \\
+\mathrm{AP@}k(u) &= \frac{1}{\min(|R_u|, k)}\sum_{j=1}^{k}\mathrm{P@}j(u)\,\mathrm{rel}_u(j),
+\end{align}
+and average them over all evaluated users; the mean of $\mathrm{AP@}k$ is the MAP@$k$. Precision measures how many of the five recommendations are correct, recall how many of the user's relevant test items were found, and MAP additionally rewards correct items at higher ranks. We use $k = 5$ for all three metrics, so ``Recall'' in this paper means Recall@5.
+
+A user is evaluated if the user has at least one relevant test item and at least one positive training item. This holds for 4,021 of the 5,000 users: 959 users have no positively rated item in their test period and 20 further users have no positive training item. In addition, we report the \emph{catalogue coverage}, the share of all items that appear in at least one recommendation list, as a simple measure of diversity.
+
+To test whether a difference in MAP@5 between two methods is larger than chance, we use a paired bootstrap: the 4,021 users are resampled with replacement 2,000 times, the mean difference of $\mathrm{AP@}5(u)$ is computed for every sample, and the 2.5th and 97.5th percentiles give a 95\% confidence interval.
+
+% Placed here (before Section V) so that LaTeX can put it next to Table VI.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.95\columnwidth]{performance_comparison.png}
+\caption{Precision@5, Recall@5 and MAP@5 of the content-based model and the two baselines (logarithmic scale).}
+\label{fig:performance}
+\end{figure}
+
+% =====================================================================
+\section{System Design}
+\label{sec:design}
+
+\subsection{Software Architecture}
+
+The system is implemented in Python with pandas, NumPy and scikit-learn~\cite{pedregosa2011}. Its architecture is shown in Fig.~\ref{fig:architecture}. It consists of five files:
+\begin{itemize}
+\item \texttt{01\_prepare\_data.py} reads the raw review and metadata files (plain or gzip-compressed), performs the sampling, cleaning, 5-core filtering and metadata join of Section~\ref{sec:dataset}, and writes \texttt{interactions.csv}, \texttt{items.csv} and a JSON file with all statistics used in this paper. Because the raw files are large, the processed CSV files (about 11\,MB) are stored in the repository, so the remaining steps can be run without them.
+\item \texttt{recsys.py} is the core module. It contains the text cleaning, the chronological split, the \texttt{ContentRecommender} class (TF-IDF model, user profiles, cosine similarity, top-$k$ selection, item-to-item search and both baselines) and the evaluation function.
+\item \texttt{02\_evaluate.py} trains the model, evaluates it together with the baselines, runs the bootstrap test and the ablation study, and writes the result tables as CSV files.
+\item \texttt{03\_make\_figures.py} produces the figures of this paper from these CSV files.
+\item \texttt{app.py} is the graphical user interface.
+\end{itemize}
+The key design decision is that the evaluation script and the user interface import the \emph{same} \texttt{recsys.py} module and build the model with the same split and the same parameters. The recommendations shown to the user are therefore produced by exactly the model whose performance is reported in Section~\ref{sec:results}. All random operations use fixed seeds, and running the scripts again reproduces every number in this paper.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{architecture.png}
+\caption{Software architecture. The evaluation script and the Streamlit interface share the recommender module \texttt{recsys.py}.}
+\label{fig:architecture}
+\end{figure*}
+
+\subsection{Graphical User Interface}
+
+The interface is a web application built with Streamlit~\cite{streamlit} (Fig.~\ref{fig:gui}). It is started with \texttt{streamlit run app.py} and used in a web browser; no code has to be edited. When the application starts, it builds the model once and keeps it in a cache, so later requests are answered immediately. The interface has two tabs:
+\begin{itemize}
+\item \textbf{Recommend for a user.} The user enters a user ID into a text field, or presses \emph{Random example} to fill in a valid ID, and presses \emph{Get recommendations}. The five recommendations are shown as cards with rank, title, main category, store, ASIN and similarity score. Next to them, the interface lists the products the user rated highly in the training data, which makes the recommendations easy to understand and to check.
+\item \textbf{Similar products.} The user selects a product from a searchable list and obtains the five products with the most similar content.
+\end{itemize}
+Invalid input is handled with clear messages: an empty field produces a warning, an unknown user ID produces an error message, and a user without any positive training rating gets an explanation why no profile can be built. A sidebar summarises the method, the dataset size and the evaluation results.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.86\textwidth]{gui_screenshot.png}
+\caption{Streamlit user interface showing the top-5 recommendations for a sample user (left) and the products this user rated highly in the training period (right). Most of the liked products are nail-art products, and all five recommendations are nail-art and nail-care products.}
+\label{fig:gui}
+\end{figure*}
+
+% =====================================================================
+\section{Experimental Results and Evaluation}
+\label{sec:results}
+
+\subsection{Comparison with the Baselines}
+
+Table~\ref{tab:results} and Fig.~\ref{fig:performance} compare the content-based model with the two baselines on the 4,021 test users. The content-based model achieves a Precision@5 of 0.0065, a Recall@5 of 0.0260 and a MAP@5 of 0.0146. It finds 131 relevant items for 127 users, whereas the popularity baseline finds 68 relevant items and the random baseline almost none. In terms of MAP@5, the content-based model is about 2.3 times better than the popularity baseline and about 49 times better than random recommendations.
+
+\begin{table}[t]
+\caption{Evaluation Results on the Test Set (4,021 Users, $k = 5$)}
+\label{tab:results}
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Method} & \textbf{P@5} & \textbf{R@5} & \textbf{MAP@5} & \textbf{Cov.} \\
+\midrule
+Content-based (ours) & \textbf{0.0065} & \textbf{0.0260} & \textbf{0.0146} & 64.5\% \\
+Popularity & 0.0034 & 0.0126 & 0.0064 & 0.1\% \\
+Random & 0.0001 & 0.0004 & 0.0003 & 95.7\% \\
+\midrule
+Upper bound & 0.2733 & 0.9980 & 1.0000 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The paired bootstrap test (Table~\ref{tab:bootstrap}) shows that both improvements are statistically significant: the 95\% confidence intervals of the MAP@5 differences lie clearly above zero.
+
+\begin{table}[t]
+\caption{Paired Bootstrap Test of the MAP@5 Difference (Content-Based Minus Baseline, 2,000 Resamples)}
+\label{tab:bootstrap}
+\centering
+\begin{tabular}{lrr}
+\toprule
+\textbf{Baseline} & \textbf{Difference} & \textbf{95\% CI} \\
+\midrule
+Popularity & 0.0083 & [0.0047, 0.0119] \\
+Random & 0.0143 & [0.0115, 0.0175] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Catalogue Coverage}
+
+The last column of Table~\ref{tab:results} shows a second, qualitative difference. The popularity baseline recommends practically the same handful of best-selling products (a concealer, a mascara, two facial toners and a vitamin~C serum) to every user and therefore covers only 7 of the 6,334 items (0.1\%). The content-based model recommends 64.5\% of the catalogue at least once, because each user receives products that match the user's own interests. The random baseline naturally has the highest coverage, but its recommendations are useless.
+
+\subsection{Ablation Study}
+
+To understand which design choices matter, we changed one parameter at a time and evaluated the resulting model on the same test set (Table~\ref{tab:ablation}). This study was performed after the default configuration had been fixed and is reported for analysis only; the default model was not re-selected on the test set.
+
+\begin{table}[t]
+\caption{Ablation Study: One Change to the Default Model at a Time}
+\label{tab:ablation}
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Variant} & \textbf{P@5} & \textbf{R@5} & \textbf{MAP@5} & \textbf{Cov.} \\
+\midrule
+Default model & 0.0065 & 0.0260 & 0.0146 & 64.5\% \\
+Unigrams only & 0.0064 & 0.0252 & 0.0147 & 62.1\% \\
+Unweighted profile & 0.0065 & 0.0261 & 0.0148 & 64.5\% \\
+Raw term frequency & 0.0057 & 0.0224 & 0.0117 & 61.9\% \\
+Title only & 0.0055 & 0.0213 & 0.0112 & 70.8\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two changes clearly reduce the quality. Using only the product title instead of the full text lowers MAP@5 by 23\%, which shows that the features, descriptions, category paths and brand names carry useful information. Replacing the sub-linear term frequency with raw counts lowers MAP@5 by 20\%, because long, repetitive descriptions then dominate the vectors. In contrast, removing the bigrams or the rating weights changes MAP@5 by at most 0.0002, far below the uncertainty of the estimate (Table~\ref{tab:bootstrap}).
+
+% =====================================================================
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{Interpretation of the Absolute Values}
+
+At first sight, a precision of 0.0065 seems very low: on average, only one in about 150 recommendations is a product that the user actually rated positively later. The value must, however, be seen in the context of the task. Each evaluated user has on average only 1.4 relevant test items, hidden among more than 6,300 candidates. Even a perfect recommender could not exceed a Precision@5 of 0.2733 (Table~\ref{tab:results}), because most users have fewer than five relevant items. Random guessing reaches 0.0001. Moreover, the metrics count a recommendation as correct only if the user happened to buy and review exactly this product. A recommended nail polish of the same brand, but in another colour family, counts as a miss although it may be a very good suggestion. The offline metrics are therefore a strict lower bound of the practical usefulness, and the relative comparison with the baselines is more meaningful than the absolute values. Similarly low absolute values are typical for top-$N$ evaluation on sparse e-commerce data~\cite{cremonesi2010}.
+
+\subsection{Strengths of the Approach}
+
+The content-based model outperforms the popularity baseline, which is often hard to beat~\cite{cremonesi2010,ji2020}, by a significant margin while also personalising the recommendations: it covers about 600 times more of the catalogue. The qualitative example in Fig.~\ref{fig:gui} shows the typical behaviour. The user rated nail stampers, nail polishes and nail-art stickers highly, and the model recommends a stamping polish set, a nail polish remover, a stamper head set and two gel polish kits. The recommendations are coherent and their reason is obvious to the user. The method also needs no ratings of other users to represent an item, so the 114 items that appear only in the test period could be recommended immediately.
+
+\subsection{Limitations}
+
+The analysis also reveals the limitations of the approach:
+\begin{itemize}
+\item \emph{Over-specialisation.} The model recommends products that are very similar to what the user already knows, often of the same brand. The example user receives three Born Pretty products. This is accurate but offers little surprise, and users interested in complementary products (e.g., a nail lamp for gel polish) are not served.
+\item \emph{Lexical matching.} TF-IDF only recognises identical words. Synonyms such as ``moisturizer'' and ``cream'' or ``lipstick'' and ``lip colour'' are treated as unrelated.
+\item \emph{Near-duplicate items.} Some sellers list almost identical products under different ASINs. They obtain very high similarity scores and can occupy several of the five positions.
+\item \emph{Use of negative feedback.} Ratings of one to three stars are only used to exclude items; they do not lower the weight of similar items in the profile.
+\item \emph{Evaluation set-up.} Because of the user cap, the model was evaluated on a 5,000-user subset of one category with a single chronological split. The results may differ for other categories or larger samples.
+\end{itemize}
+The ablation study suggests that the weighting of the profile by stars has almost no effect, which is plausible because 66\% of all ratings are five stars and the positive ratings therefore have nearly identical weights.
+
+% =====================================================================
+\section{Conclusion and Future Work}
+\label{sec:conclusion}
+
+We developed a complete content-based recommender system for the Amazon \emph{Beauty and Personal Care} category. The system represents products by TF-IDF vectors of their titles, features, descriptions, category paths and brands, builds a user profile from the products the user rated highly, and recommends the five unseen products with the highest cosine similarity. On a chronological 80/20 split of 5,000 users, it achieved a Precision@5 of 0.0065, a Recall@5 of 0.0260 and a MAP@5 of 0.0146. It significantly outperformed both a random and a most-popular baseline and covered 64.5\% of the catalogue. Using the full product text and a sub-linear term frequency were the most important design choices. The system is available through a Streamlit interface that uses the same code as the evaluation and handles invalid input.
+
+Future work can address the limitations discussed above. Dense sentence embeddings from pre-trained language models could replace TF-IDF and capture synonyms. A re-ranking step such as maximal marginal relevance could limit the number of products from the same brand and increase diversity. Negative ratings could be included in the profile with a negative weight, as in the Rocchio method~\cite{manning2008}. Finally, combining the content-based scores with collaborative filtering in a hybrid model could recommend complementary products, and an evaluation with category-level relevance or a user study would give a more complete picture of the recommendation quality.
+
+% =====================================================================
+\begin{thebibliography}{00}
+
+\bibitem{aggarwal2016} C. C. Aggarwal, \emph{Recommender Systems: The Textbook}. Cham, Switzerland: Springer, 2016.
+
+\bibitem{pazzani2007} M. J. Pazzani and D. Billsus, ``Content-based recommendation systems,'' in \emph{The Adaptive Web}, ser. Lecture Notes in Computer Science, vol. 4321, P. Brusilovsky, A. Kobsa, and W. Nejdl, Eds. Berlin, Germany: Springer, 2007, pp. 325--341.
+
+\bibitem{lops2011} P. Lops, M. de Gemmis, and G. Semeraro, ``Content-based recommender systems: State of the art and trends,'' in \emph{Recommender Systems Handbook}, F. Ricci, L. Rokach, B. Shapira, and P. B. Kantor, Eds. Boston, MA, USA: Springer, 2011, pp. 73--105.
+
+\bibitem{salton1988} G. Salton and C. Buckley, ``Term-weighting approaches in automatic text retrieval,'' \emph{Inf. Process. Manage.}, vol. 24, no. 5, pp. 513--523, 1988.
+
+\bibitem{manning2008} C. D. Manning, P. Raghavan, and H. Sch\"utze, \emph{Introduction to Information Retrieval}. Cambridge, U.K.: Cambridge Univ. Press, 2008.
+
+\bibitem{mooney2000} R. J. Mooney and L. Roy, ``Content-based book recommending using learning for text categorization,'' in \emph{Proc. 5th ACM Conf. Digital Libraries}, 2000, pp. 195--204.
+
+\bibitem{hou2024} Y. Hou, J. Li, Z. He, A. Yan, X. Chen, and J. McAuley, ``Bridging language and items for retrieval and recommendation,'' 2024, \emph{arXiv:2403.03952}.
+
+\bibitem{he2016} R. He and J. McAuley, ``Ups and downs: Modeling the visual evolution of fashion trends with one-class collaborative filtering,'' in \emph{Proc. 25th Int. Conf. World Wide Web (WWW)}, 2016, pp. 507--517.
+
+\bibitem{pedregosa2011} F. Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in Python,'' \emph{J. Mach. Learn. Res.}, vol. 12, pp. 2825--2830, 2011.
+
+\bibitem{meng2020} Z. Meng, R. McCreadie, C. Macdonald, and I. Ounis, ``Exploring data splitting strategies for the evaluation of recommendation models,'' in \emph{Proc. 14th ACM Conf. Recommender Systems (RecSys)}, 2020, pp. 681--686.
+
+\bibitem{cremonesi2010} P. Cremonesi, Y. Koren, and R. Turrin, ``Performance of recommender algorithms on top-N recommendation tasks,'' in \emph{Proc. 4th ACM Conf. Recommender Systems (RecSys)}, 2010, pp. 39--46.
+
+\bibitem{ji2020} Y. Ji, A. Sun, J. Zhang, and C. Li, ``A re-visit of the popularity baseline in recommender systems,'' in \emph{Proc. 43rd Int. ACM SIGIR Conf. Research and Development in Information Retrieval}, 2020, pp. 1749--1752.
+
+\bibitem{herlocker2004} J. L. Herlocker, J. A. Konstan, L. G. Terveen, and J. T. Riedl, ``Evaluating collaborative filtering recommender systems,'' \emph{ACM Trans. Inf. Syst.}, vol. 22, no. 1, pp. 5--53, 2004.
+
+\bibitem{streamlit} Streamlit Inc., ``Streamlit: A faster way to build and share data apps,'' 2024. [Online]. Available: \url{https://streamlit.io}
+
+\end{thebibliography}
+
+\end{document}

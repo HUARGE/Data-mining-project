@@ -13,6 +13,8 @@ Pipeline:
       -> user profile = rating-weighted average of the TF-IDF vectors of liked items
       -> cosine similarity(profile, every item)
       -> drop items the user already interacted with -> top-5
+
+Baselines for the report: random unseen items and most-popular unseen items.
 """
 import re
 
@@ -53,16 +55,29 @@ def split_by_user(inter, test_ratio=TEST_RATIO):
 
 # --------------------------------- model -------------------------------------
 class ContentRecommender:
-    def __init__(self, items, train):
+    """TF-IDF content-based recommender.
+
+    The keyword arguments only exist for the ablation study in 02_evaluate.py;
+    the defaults are the configuration described in the report and used by the GUI.
+        text_field      item column that is vectorized ("text" = title + features +
+                        description + categories + store, "title" = title only)
+        ngram_range     (1, 2) = unigrams + bigrams, (1, 1) = unigrams only
+        weighted        True = rating-weighted profile, False = plain mean
+        sublinear_tf    True = 1 + log(tf) instead of raw term counts
+    """
+
+    def __init__(self, items, train, text_field="text", ngram_range=(1, 2),
+                 weighted=True, sublinear_tf=True):
         self.items = items.reset_index(drop=True)
         self.index_of = {pid: i for i, pid in enumerate(self.items.parent_asin)}
-        texts = self.items.text.map(clean_text)
+        self.weighted = weighted
+        texts = self.items[text_field].map(clean_text)
 
         # Fit the vocabulary / IDF on TRAIN items only, then vectorize every item.
         train_idx = sorted({self.index_of[p] for p in train.parent_asin})
         self.vectorizer = TfidfVectorizer(
             stop_words="english", min_df=2, max_df=0.5,
-            ngram_range=(1, 2), max_features=50000, sublinear_tf=True,
+            ngram_range=ngram_range, max_features=50000, sublinear_tf=sublinear_tf,
         )
         self.vectorizer.fit(texts.iloc[train_idx])
         self.tfidf = self.vectorizer.transform(texts)      # rows are L2-normalised
@@ -74,6 +89,11 @@ class ContentRecommender:
                 g.rating.to_numpy(dtype=float))
             for u, g in liked.groupby("user_id")
         }
+
+        # Popularity baseline: number of TRAIN interactions of every item.
+        counts = train.parent_asin.value_counts()
+        self.popularity = np.array([counts.get(p, 0) for p in self.items.parent_asin],
+                                   dtype=float)
 
     # ---- similarity helpers ----
     def _scores_from_vector(self, vec):
@@ -98,6 +118,8 @@ class ContentRecommender:
         if user_id not in self.liked:
             raise ValueError("This user has no positively rated items in the training data.")
         idx, ratings = self.liked[user_id]
+        if not self.weighted:
+            ratings = np.ones_like(ratings)
         profile = np.asarray(
             self.tfidf[idx].multiply(ratings[:, None]).sum(axis=0)
         ).ravel() / ratings.sum()
@@ -125,6 +147,10 @@ class ContentRecommender:
                          "similarity": round(score, 4)})
         return pd.DataFrame(rows)
 
+    def popular_ids(self, user_id, k=TOP_K):
+        """Baseline: the k most popular (in TRAIN) items the user has not seen yet."""
+        return self._top_k(self.popularity, self.seen[user_id], k)
+
     def random_ids(self, user_id, k=TOP_K, rng=None):
         """Baseline: k random unseen items (for comparison in the report)."""
         rng = rng or np.random.default_rng()
@@ -133,29 +159,40 @@ class ContentRecommender:
 
 
 # -------------------------------- evaluation ---------------------------------
-def evaluate(model, test, k=TOP_K, recommender=None):
-    """Precision@k, Recall@k and MAP@k over users with >=1 relevant test item.
+def evaluate(model, test, k=TOP_K, recommender=None, per_user=False):
+    """Precision@k, Recall@k, MAP@k and catalogue coverage.
 
+    Users are evaluated if they have >=1 relevant test item and >=1 liked train item
+    (otherwise no profile can be built).
     relevant = test items the user rated >= LIKE_THRESHOLD
     AP@k     = sum_i( precision@i * hit_i ) / min(#relevant, k)
+    Coverage = share of all catalogue items that appear in at least one top-k list
+    per_user=True additionally returns {user_id: AP@k} (used for the bootstrap test)
     """
     recommender = recommender or model.recommend_ids
     relevant = (test[test.rating >= LIKE_THRESHOLD]
                 .groupby("user_id")["parent_asin"].apply(set))
-    precisions, recalls, aps = [], [], []
+    precisions, recalls, aps, users = [], [], [], []
+    recommended = set()
     for user, rel in relevant.items():
         if user not in model.liked:
             continue
         recs = [pid for pid, _ in recommender(user, k)]
+        recommended.update(recs)
         hits = np.array([1 if pid in rel else 0 for pid in recs])
         n_hits = hits.sum()
         precisions.append(n_hits / k)
         recalls.append(n_hits / len(rel))
         prec_at_i = np.cumsum(hits) / (np.arange(len(hits)) + 1)
         aps.append((prec_at_i * hits).sum() / min(len(rel), k))
-    return {
+        users.append(user)
+    metrics = {
         f"Precision@{k}": float(np.mean(precisions)),
         f"Recall@{k}": float(np.mean(recalls)),
         f"MAP@{k}": float(np.mean(aps)),
+        "Coverage": len(recommended) / len(model.items),
         "users_evaluated": len(precisions),
     }
+    if per_user:
+        return metrics, dict(zip(users, aps))
+    return metrics
