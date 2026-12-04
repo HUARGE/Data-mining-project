@@ -120,6 +120,7 @@ def architecture():
         "core":  (4.5, 0.55, 1.7, 0.9, "recsys.py (shared)\nsplit, TF-IDF, profile,\ncosine, top-5, metrics", "#fce4d6"),
         "eval":  (2.3, 0.0, 1.7, 0.8, "02_evaluate.py\nresults.csv, ablation.csv\nsignificance.csv", "#e2efda"),
         "fig":   (0.1, 0.0, 1.7, 0.8, "03_make_figures.py\nreport figures", "#e2efda"),
+        "stats": (2.3, 1.02, 1.7, 0.68, "04_report_stats.py\nreport_stats.json", "#e2efda"),
         "gui":   (6.8, 0.55, 1.7, 0.9, "app.py (Streamlit GUI)\nuser ID -> top-5\nitem -> similar items", "#e2efda"),
         "user":  (6.8, 2.0, 1.7, 0.8, "End user\n(web browser)", "#ededed"),
     }
@@ -140,7 +141,8 @@ def architecture():
     arrow = dict(arrowstyle="-|>", color="#404040", lw=0.8)
     for a, sa, b, sb in [("raw", "r", "prep", "l"), ("prep", "r", "data", "l"),
                          ("data", "b", "core", "t"), ("core", "l", "eval", "r"),
-                         ("eval", "l", "fig", "r"), ("core", "r", "gui", "l")]:
+                         ("eval", "l", "fig", "r"), ("core", "r", "gui", "l"),
+                         ("core", "l", "stats", "r")]:
         ax.annotate("", xy=side(b, sb), xytext=side(a, sa), arrowprops=arrow)
     # user <-> GUI: request (user ID) down, top-5 list back up
     (ux, uy), (gx, gy) = side("user", "b"), side("gui", "t")

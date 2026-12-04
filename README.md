@@ -29,9 +29,10 @@ report is in `report/`.
 | `recsys.py` | Shared model: split, TF-IDF, cosine similarity, recommendation, metrics (used by evaluation **and** the GUI) |
 | `02_evaluate.py` | Trains the model, computes the metrics, writes `results.csv`, `ablation.csv`, `significance.csv` |
 | `03_make_figures.py` | Creates the report figures in `figures/` (the GUI screenshot is taken from the running app) |
+| `04_report_stats.py` | Computes every other number quoted in the report text, writes `report_stats.json` |
 | `app.py` | Streamlit GUI (user ID -> top 5 recommendations) |
 | `interactions.csv`, `items.csv` | Processed dataset (small, committed so the project runs without the raw files) |
-| `results.csv`, `ablation.csv`, `significance.csv`, `preprocessing_stats.json` | Numbers used in the report |
+| `results.csv`, `ablation.csv`, `significance.csv`, `report_stats.json`, `preprocessing_stats.json` | Numbers used in the report |
 | `report/main.tex` | IEEE conference paper (LaTeX, `IEEEtran`); figures are read from `figures/` |
 
 ## Setup
@@ -44,7 +45,7 @@ python -m pip install -r requirements.txt
 
 ## Run
 
-The processed CSV files are already in the repository, so steps 2-4 work immediately.
+The processed CSV files are already in the repository, so steps 2-5 work immediately.
 
 ```bash
 # 1) OPTIONAL - rebuild the CSV files from the raw data (takes ~30 minutes)
@@ -56,7 +57,10 @@ python 02_evaluate.py
 # 3) Report figures (writes figures/*.png)
 python 03_make_figures.py
 
-# 4) Start the GUI
+# 4) Other statistics quoted in the report (writes report_stats.json)
+python 04_report_stats.py
+
+# 5) Start the GUI
 streamlit run app.py
 ```
 

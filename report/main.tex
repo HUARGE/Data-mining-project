@@ -157,7 +157,7 @@ NYX Eyeshadow Base Primer, Skin Tone & All Beauty & NYX Professional Makeup \\
 
 \subsection{Missing Values}
 
-All 6,334 items of the final dataset were found in the metadata file, so no item had to be dropped for missing content. Individual fields, however, are often empty (Table~\ref{tab:missing}). The description is missing for 2,800 items (44.2\%) and the feature list for 530 items. Rather than imputing these fields, we concatenate all text fields into one document per item; an item then still has a usable text as long as any field is present, which is true for every item. The 64 items without a main category and 380 without a store name are displayed with a dash in the user interface.
+All 6,334 items of the final dataset were found in the metadata file, so no item had to be dropped for missing content. Individual fields, however, are often empty (Table~\ref{tab:missing}). The description is missing for 2,800 items (44.2\%) and the feature list for 530 items. Rather than imputing these fields, we concatenate all text fields into one document per item; an item then still has a usable text as long as any field is present, which is true for every item. The 64 items without a main category and 381 without a store name (one of them has the placeholder value ``None'') are displayed with a dash in the user interface.
 
 \begin{table}[t]
 \caption{Empty Metadata Fields Among the 6,334 Final Items}
@@ -169,7 +169,7 @@ All 6,334 items of the final dataset were found in the metadata file, so no item
 \midrule
 title & 1 & 0.02\% \\
 main\_category & 64 & 1.0\% \\
-store & 380 & 6.0\% \\
+store & 381 & 6.0\% \\
 features & 530 & 8.4\% \\
 description & 2,800 & 44.2\% \\
 categories & 0 & 0.0\% \\
@@ -310,12 +310,13 @@ To test whether a difference in MAP@5 between two methods is larger than chance,
 
 \subsection{Software Architecture}
 
-The system is implemented in Python with pandas, NumPy and scikit-learn~\cite{pedregosa2011}. Its architecture is shown in Fig.~\ref{fig:architecture}. It consists of five files:
+The system is implemented in Python with pandas, NumPy and scikit-learn~\cite{pedregosa2011}. Its architecture is shown in Fig.~\ref{fig:architecture}. It consists of six files:
 \begin{itemize}
-\item \texttt{01\_prepare\_data.py} reads the raw review and metadata files (plain or gzip-compressed), performs the sampling, cleaning, 5-core filtering and metadata join of Section~\ref{sec:dataset}, and writes \texttt{interactions.csv}, \texttt{items.csv} and a JSON file with all statistics used in this paper. Because the raw files are large, the processed CSV files (about 11\,MB) are stored in the repository, so the remaining steps can be run without them.
+\item \texttt{01\_prepare\_data.py} reads the raw review and metadata files (plain or gzip-compressed), performs the sampling, cleaning, 5-core filtering and metadata join of Section~\ref{sec:dataset}, and writes \texttt{interactions.csv}, \texttt{items.csv} and a JSON file with the preprocessing statistics of Table~\ref{tab:funnel}. Because the raw files are large, the processed CSV files (about 11\,MB) are stored in the repository, so the remaining steps can be run without them.
 \item \texttt{recsys.py} is the core module. It contains the text cleaning, the chronological split, the \texttt{ContentRecommender} class (TF-IDF model, user profiles, cosine similarity, top-$k$ selection, item-to-item search and both baselines) and the evaluation function.
 \item \texttt{02\_evaluate.py} trains the model, evaluates it together with the baselines, runs the bootstrap test and the ablation study, and writes the result tables as CSV files.
 \item \texttt{03\_make\_figures.py} produces the figures of this paper from these CSV files.
+\item \texttt{04\_report\_stats.py} computes all remaining numbers quoted in the text, such as the dataset statistics, the number of evaluated users, the hit counts and the upper bounds of the metrics.
 \item \texttt{app.py} is the graphical user interface.
 \end{itemize}
 The key design decision is that the evaluation script and the user interface import the \emph{same} \texttt{recsys.py} module and build the model with the same split and the same parameters. The recommendations shown to the user are therefore produced by exactly the model whose performance is reported in Section~\ref{sec:results}. All random operations use fixed seeds, and running the scripts again reproduces every number in this paper.

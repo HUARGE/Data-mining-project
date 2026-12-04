@@ -63,7 +63,7 @@ def show_recommendations(df):
                         f"<span style='font-size:1.5rem;font-weight:600'>"
                         f"{row['similarity']:.3f}</span></div>", unsafe_allow_html=True)
     with st.expander("Show as table"):
-        st.dataframe(df, hide_index=True, use_container_width=True)
+        st.dataframe(df, hide_index=True, width="stretch")
 
 
 # ---------------------------------- sidebar ----------------------------------
@@ -85,7 +85,7 @@ with st.sidebar:
         table = results.drop(columns="users_evaluated", errors="ignore").T
         short = {"Content-based": "TF-IDF", "Popularity": "Pop.", "Random": "Rand."}
         table.columns = [short.get(c.split(" ")[0], c) for c in table.columns]
-        st.dataframe(table.style.format("{:.4f}"), use_container_width=True)
+        st.dataframe(table.style.format("{:.4f}"), width="stretch")
 
 # ----------------------------------- main ------------------------------------
 st.title("💄 Beauty Product Recommender")
@@ -109,7 +109,7 @@ with tab_user:
 
     col_in, col_ex = st.columns([4, 1])
     col_in.text_input("User ID", key="user_id", placeholder="e.g. " + valid_users[0])
-    col_ex.button("Random example", use_container_width=True, on_click=pick_random_user)
+    col_ex.button("Random example", width="stretch", on_click=pick_random_user)
 
     clicked = st.button("Get recommendations", type="primary")
     if clicked or (url_user and st.session_state.user_id == url_user):
@@ -134,7 +134,7 @@ with tab_user:
                     st.caption("The user profile is built from these (training data only).")
                     st.dataframe(
                         user_history(user_id)[["rating", "title", "main_category"]],
-                        hide_index=True, use_container_width=True,
+                        hide_index=True, width="stretch",
                         column_config={
                             "rating": st.column_config.NumberColumn("Rating", format="%.0f ⭐",
                                                                     width="small"),

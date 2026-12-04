@@ -1,0 +1,142 @@
+{
+  "dataset": {
+    "users": 5000,
+    "items": 6334,
+    "ratings": 38223,
+    "ratings_per_user": {
+      "mean": 7.64,
+      "median": 6.0,
+      "min": 5,
+      "max": 96
+    },
+    "ratings_per_item": {
+      "mean": 6.03,
+      "min": 1
+    },
+    "items_with_fewer_than_5_ratings": 3424,
+    "share_items_fewer_than_5_ratings": 0.5406,
+    "share_5_star": 0.6577,
+    "share_rating_ge_4": 0.7871,
+    "years": [
+      2002,
+      2023
+    ],
+    "mean_words_item_text": 209.2,
+    "main_category_counts": {
+      "All Beauty": 5199,
+      "Premium Beauty": 418,
+      "Health & Personal Care": 395,
+      "Amazon Home": 106,
+      "(empty)": 64
+    },
+    "missing_fields": {
+      "title": {
+        "empty_items": 1,
+        "share": 0.0002
+      },
+      "main_category": {
+        "empty_items": 64,
+        "share": 0.0101
+      },
+      "store": {
+        "empty_items": 381,
+        "share": 0.0602
+      },
+      "features": {
+        "empty_items": 530,
+        "share": 0.0837
+      },
+      "description": {
+        "empty_items": 2800,
+        "share": 0.4421
+      },
+      "categories": {
+        "empty_items": 0,
+        "share": 0.0
+      },
+      "combined text": {
+        "empty_items": 0,
+        "share": 0.0
+      }
+    }
+  },
+  "split_and_model": {
+    "train_ratings": 30852,
+    "test_ratings": 7371,
+    "items_in_train": 6220,
+    "items_only_in_test": 114,
+    "tfidf_shape": [
+      6334,
+      50000
+    ],
+    "tfidf_mean_nonzeros_per_item": 139.1,
+    "users_without_positive_train_rating": 58
+  },
+  "evaluation": {
+    "users_total": 5000,
+    "users_with_relevant_test_item": 4041,
+    "users_without_relevant_test_item": 959,
+    "users_with_relevant_test_item_but_no_profile": 20,
+    "users_evaluated": 4021,
+    "relevant_items_per_evaluated_user": 1.39,
+    "upper_bound_precision_at_5": 0.2733,
+    "upper_bound_recall_at_5": 0.998,
+    "content_based": {
+      "total_hits": 131,
+      "users_with_hit": 127
+    },
+    "popularity": {
+      "total_hits": 68,
+      "users_with_hit": 68
+    },
+    "popularity_distinct_items_recommended": 7,
+    "most_popular_train_items": [
+      {
+        "title": "Maybelline Instant Age Rewind Eraser Dark Circles Treatment Concealer, Fair 0.2 ",
+        "train_ratings": 86
+      },
+      {
+        "title": "essence | Lash Princess False Lash Effect Mascara | Gluten & Cruelty Free",
+        "train_ratings": 85
+      },
+      {
+        "title": "Thayers Facial Toner, Witch Hazel with Aloe Vera, Rose Petal, 12 Fl Oz",
+        "train_ratings": 74
+      },
+      {
+        "title": "TruSkin Vitamin C Serum for Face – Anti Aging Face Serum with Vitamin C, Hyaluro",
+        "train_ratings": 73
+      },
+      {
+        "title": "THAYERS Alcohol-Free, Hydrating Coconut Water Witch Hazel Facial Toner with Aloe",
+        "train_ratings": 70
+      }
+    ]
+  },
+  "sample_products": [
+    {
+      "parent_asin": "B00AJJ9RRE",
+      "title": "Orly Nail Lacquer, Purple Crush, 0.6 Fluid Ounce",
+      "main_category": "All Beauty",
+      "store": "Orly"
+    },
+    {
+      "parent_asin": "B00HDE1672",
+      "title": "Maybelline New York Superstay 14 hour Lipstick, Eternal Rose, 0.12 Ounce",
+      "main_category": "All Beauty",
+      "store": "Maybelline New York"
+    },
+    {
+      "parent_asin": "B0CBW6645W",
+      "title": "Conair Compact Multi-Size Hot Rollers, Coral",
+      "main_category": "All Beauty",
+      "store": "Conair"
+    },
+    {
+      "parent_asin": "B07T81298B",
+      "title": "NYX PROFESSIONAL MAKEUP Eyeshadow Base Primer, Skin Tone",
+      "main_category": "All Beauty",
+      "store": "NYX PROFESSIONAL MAKEUP"
+    }
+  ]
+}
