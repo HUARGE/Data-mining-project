@@ -227,9 +227,8 @@ __marimo__/
 *.jsonl.gz
 prepare_log.txt
 
-# Local copies / tool config / generated report files
+# Local copies / generated report files
 /Data-mining-project/
-.claude/
 report/overleaf_upload.zip
 report/*.aux
 report/*.log
